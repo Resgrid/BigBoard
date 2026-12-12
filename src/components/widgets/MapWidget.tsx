@@ -1,5 +1,5 @@
 import Mapbox from '@rnmapbox/maps';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { getMapDataAndMarkers, getMapLayers } from '@/api/mapping/mapping';
@@ -9,11 +9,14 @@ import { Text } from '@/components/ui/text';
 import { useMapLiveLocations } from '@/hooks/use-map-live-locations';
 import { useMapSignalRUpdates } from '@/hooks/use-map-signalr-updates';
 import { logger } from '@/lib/logging';
+import { getDepartmentMapCenter } from '@/lib/map-center';
 import { useDepartmentMapStyle } from '@/lib/map-style';
+import { pinBounds, validCoordinates, visibleMapPins, widgetZoom } from '@/lib/widget-map-settings';
 import { type MapMakerInfoData } from '@/models/v4/mapping/getMapDataAndMarkersData';
 import { useCoreStore } from '@/stores/app/core-store';
 import useAuthStore from '@/stores/auth/store';
 import { useMapStore } from '@/stores/mapping/map-store';
+import { useWidgetSettingsStore } from '@/stores/widget-settings/store';
 
 import MapPins from '../maps/map-pins';
 import { WidgetContainer } from './WidgetContainer';
@@ -42,7 +45,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
   const [isMapReady, setIsMapReady] = useState(false);
   const [hasLoadedInitialData, setHasLoadedInitialData] = useState(false);
   const cameraRef = useRef<Mapbox.Camera>(null);
-  const hasCenteredRef = useRef(false);
+  const appliedCamera = useRef<string | null>(null);
+  const settings = useWidgetSettingsStore((state) => state.map);
+  const visiblePins = useMemo(() => visibleMapPins(mapPins, settings), [mapPins, settings]);
+  const cameraKey = JSON.stringify(settings);
 
   // Get auth and core store states
   const accessToken = useAuthStore((state) => state.accessToken);
@@ -107,20 +113,23 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
     loadInitialData();
   }, [isMapReady, isAuthenticated, isInitialized, hasLoadedInitialData, setMapData, applySnapshot]);
 
-  // Center on the first pin ONCE. Pins change on every SignalR refresh and every realtime position
-  // update; re-centering each time would yank the camera (and any pan/zoom) around all day long.
+  // Apply saved framing once per configuration change, preserving later operator pans and live updates.
   useEffect(() => {
-    if (hasCenteredRef.current) return;
-    if (isMapReady && mapPins.length > 0 && cameraRef.current) {
-      hasCenteredRef.current = true;
-      const firstPin = mapPins[0];
-      cameraRef.current.setCamera({
-        centerCoordinate: [firstPin.Longitude, firstPin.Latitude],
-        zoomLevel: 12,
-        animationDuration: 1000,
-      });
+    if (!isMapReady || appliedCamera.current === cameraKey) return;
+    if (!cameraRef.current) return;
+    if (settings.showAllMarkers && visiblePins.length === 0) return;
+    const department = getDepartmentMapCenter();
+    const center: [number, number] = validCoordinates(settings.latitude, settings.longitude) ? [settings.longitude, settings.latitude] : [department.longitude, department.latitude];
+    const zoom = widgetZoom(settings.zoomLevel);
+    if (settings.showAllMarkers && visiblePins.length > 1) {
+      const [sw, ne] = pinBounds(visiblePins);
+      cameraRef.current.fitBounds(ne, sw, 40, 0);
+    } else {
+      const position: [number, number] = settings.showAllMarkers && visiblePins.length === 1 ? [visiblePins[0].Longitude, visiblePins[0].Latitude] : center;
+      cameraRef.current.setCamera({ centerCoordinate: position, zoomLevel: zoom, animationDuration: 0 });
     }
-  }, [isMapReady, mapPins]);
+    appliedCamera.current = cameraKey;
+  }, [isMapReady, cameraKey, settings, visiblePins]);
 
   return (
     <WidgetContainer title="Map" onRemove={onRemove} isEditMode={isEditMode} testID="map-widget" width={containerWidth} height={containerHeight}>
@@ -132,7 +141,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
         )}
         <Mapbox.MapView styleURL={mapStyle} style={styles.map} onDidFinishLoadingMap={() => setIsMapReady(true)}>
           <Mapbox.Camera ref={cameraRef} zoomLevel={10} animationDuration={0} />
-          <MapPins pins={mapPins} />
+          <MapPins pins={visiblePins} hideLabels={settings.hideLabels} />
         </Mapbox.MapView>
       </Box>
     </WidgetContainer>

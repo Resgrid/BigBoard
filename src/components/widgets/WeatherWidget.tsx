@@ -11,6 +11,7 @@ import { HStack } from '@/components/ui/hstack';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
+import { validCoordinates } from '@/lib/widget-map-settings';
 import { useCoreStore } from '@/stores/app/core-store';
 import { useLocationStore } from '@/stores/app/location-store';
 import { useMapStore } from '@/stores/mapping/map-store';
@@ -29,6 +30,8 @@ interface WeatherWidgetProps {
 }
 
 export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ onRemove, isEditMode, width = 2, height = 2, containerWidth, containerHeight, metadata }) => {
+  const metadataLat = metadata?.lat;
+  const metadataLon = metadata?.lon;
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const config = useCoreStore((state) => state.config);
@@ -37,139 +40,66 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ onRemove, isEditMo
   const setLocation = useLocationStore((state) => state.setLocation);
   const mapData = useMapStore((state) => state.mapData);
   const fetchMapData = useMapStore((state) => state.fetchMapData);
-  const units = useWidgetSettingsStore((state) => state.weather.units);
+  const weatherSettings = useWidgetSettingsStore((state) => state.weather);
+  const units = weatherSettings.units;
   const [weatherData, setWeatherData] = useState<WeatherOutlook | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchWeather = async () => {
+      setIsLoading(true);
+      setError(null);
+      setWeatherData(null);
       const apiKey = config?.OpenWeatherApiKey;
-      let lat: number | undefined;
-      let lon: number | undefined;
-
-      console.log('WeatherWidget - API Key:', apiKey ? 'Present' : 'Missing');
-
       if (!apiKey) {
-        setIsLoading(false);
         setError('API key not configured');
+        setIsLoading(false);
         return;
       }
-
-      // Priority 1: Widget metadata (lat/lon if set and non-zero)
-      if (metadata?.lat && metadata?.lon && metadata.lat !== 0 && metadata.lon !== 0) {
-        lat = metadata.lat;
-        lon = metadata.lon;
-        console.log('WeatherWidget - Using widget metadata:', { lat, lon });
-      }
-      // Priority 2: CenterLat and CenterLon from map data
-      else if (mapData?.CenterLat && mapData?.CenterLon) {
-        const mapLat = parseFloat(mapData.CenterLat);
-        const mapLon = parseFloat(mapData.CenterLon);
-        if (!isNaN(mapLat) && !isNaN(mapLon) && mapLat !== 0 && mapLon !== 0) {
-          lat = mapLat;
-          lon = mapLon;
-          console.log('WeatherWidget - Using map center:', { lat, lon });
-        }
-      }
-      // Priority 3: Location store (if already set)
-      else if (latitude && longitude && latitude !== 0 && longitude !== 0) {
-        lat = latitude;
-        lon = longitude;
-        console.log('WeatherWidget - Using location store:', { lat, lon });
-      }
-
-      // Priority 4: Request browser/device location
-      if (!lat || !lon) {
-        try {
-          console.log('WeatherWidget - Requesting location permissions...');
-          const { status } = await Location.requestForegroundPermissionsAsync();
-
-          if (status !== 'granted') {
-            // Try to fetch map data as fallback
-            if (!mapData) {
-              console.log('WeatherWidget - Fetching map data as fallback...');
-              await fetchMapData();
-              const newMapData = useMapStore.getState().mapData;
-              if (newMapData?.CenterLat && newMapData?.CenterLon) {
-                const mapLat = parseFloat(newMapData.CenterLat);
-                const mapLon = parseFloat(newMapData.CenterLon);
-                if (!isNaN(mapLat) && !isNaN(mapLon) && mapLat !== 0 && mapLon !== 0) {
-                  lat = mapLat;
-                  lon = mapLon;
-                  console.log('WeatherWidget - Using map center from fetch:', { lat, lon });
-                }
-              }
-            }
-
-            if (!lat || !lon) {
-              setIsLoading(false);
-              setError('Location permission denied');
-              return;
-            }
-          } else {
-            console.log('WeatherWidget - Getting current position...');
-            const location = await Location.getCurrentPositionAsync({
-              accuracy: Location.Accuracy.Balanced,
-            });
-
-            setLocation(location);
-            lat = location.coords.latitude;
-            lon = location.coords.longitude;
-            console.log('WeatherWidget - Location obtained:', { lat, lon });
-          }
-        } catch (err) {
-          console.error('WeatherWidget - Error getting location:', err);
-          // Try to fetch map data as final fallback
-          if (!mapData) {
-            console.log('WeatherWidget - Fetching map data as final fallback...');
-            try {
-              await fetchMapData();
-              const newMapData = useMapStore.getState().mapData;
-              if (newMapData?.CenterLat && newMapData?.CenterLon) {
-                const mapLat = parseFloat(newMapData.CenterLat);
-                const mapLon = parseFloat(newMapData.CenterLon);
-                if (!isNaN(mapLat) && !isNaN(mapLon) && mapLat !== 0 && mapLon !== 0) {
-                  lat = mapLat;
-                  lon = mapLon;
-                  console.log('WeatherWidget - Using map center from error fallback:', { lat, lon });
-                }
-              }
-            } catch (mapErr) {
-              console.error('WeatherWidget - Error fetching map data:', mapErr);
-            }
-          }
-
-          if (!lat || !lon) {
-            setIsLoading(false);
-            setError('Unable to get location');
-            return;
-          }
-        }
-      }
-
       try {
-        setIsLoading(true);
-        console.log('WeatherWidget - Fetching weather data...');
-        const data = await getWeatherOutlook(apiKey, lat!, lon!, units);
-        if (data) {
-          console.log('WeatherWidget - Data loaded successfully:', data.location);
-          setWeatherData(data);
-          setError(null);
+        let coordinates: [number, number] | undefined;
+        if (validCoordinates(weatherSettings.latitude, weatherSettings.longitude)) {
+          coordinates = [weatherSettings.latitude, weatherSettings.longitude];
+        } else if (validCoordinates(metadataLat, metadataLon)) {
+          coordinates = [metadataLat!, metadataLon!];
         } else {
-          console.log('WeatherWidget - No data returned');
-          setError('Failed to load');
+          // Prefer the department map centre before requesting a device location.
+          if (!mapData) await fetchMapData();
+          if (cancelled) return;
+          const center = useMapStore.getState().mapData;
+          const numericCoordinate = (value: unknown) => (typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN);
+          const mapLat = numericCoordinate(center?.CenterLat);
+          const mapLon = numericCoordinate(center?.CenterLon);
+          if (validCoordinates(mapLat, mapLon)) coordinates = [mapLat, mapLon];
+          else if (validCoordinates(latitude, longitude)) coordinates = [latitude!, longitude!];
         }
-      } catch (err) {
-        console.error('WeatherWidget - Error fetching weather:', err);
-        setError(`Failed to load: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        if (!coordinates) {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (cancelled) return;
+          if (status !== 'granted') throw new Error('Location permission denied');
+          const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          if (cancelled) return;
+          if (!validCoordinates(location.coords.latitude, location.coords.longitude)) throw new Error('Unable to get location');
+          coordinates = [location.coords.latitude, location.coords.longitude];
+          setLocation(location);
+        }
+        const data = await getWeatherOutlook(apiKey, coordinates[0], coordinates[1], units);
+        if (cancelled) return;
+        if (!data) throw new Error('Failed to load weather');
+        setWeatherData(data);
+      } catch (failure) {
+        if (!cancelled) setError(failure instanceof Error ? failure.message : 'Failed to load weather');
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
-
-    fetchWeather();
-  }, [config?.OpenWeatherApiKey, latitude, longitude, setLocation, metadata, mapData, fetchMapData, units]);
+    void fetchWeather();
+    return () => {
+      cancelled = true;
+    };
+  }, [config?.OpenWeatherApiKey, weatherSettings.latitude, weatherSettings.longitude, metadataLat, metadataLon, mapData, fetchMapData, latitude, longitude, setLocation, units]);
 
   const getWeatherIcon = (condition: string, size: number = 48) => {
     const iconColor = isDark ? '#FCD34D' : '#F59E0B';

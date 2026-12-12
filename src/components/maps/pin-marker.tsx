@@ -13,12 +13,13 @@ interface PinMarkerProps {
   /** The built-in pin recoloured to the call's priority or the unit's/person's status; wins over `imagePath`, not over `iconUrl`. */
   pinIconUrl?: string | null;
   title: string;
+  hideLabel?: boolean;
   size?: number;
   markerRef?: Mapbox.PointAnnotation | null;
   onPress?: () => void;
 }
 
-const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl, pinIconUrl, title, size = 32, onPress }) => {
+const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl, pinIconUrl, title, hideLabel = false, size = 32, onPress }) => {
   const { colorScheme } = useColorScheme();
 
   // Convert imagePath to lowercase and clean it up
@@ -43,12 +44,14 @@ const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl, pinIconUrl, t
   const pinIcon = <TypeIcon iconUrl={pinIconUrl} size={size} contentFit="cover" style={styles.pinImage} fallback={bundledIcon} />;
 
   return (
-    <TouchableOpacity style={styles.container} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityLabel={title} style={styles.container} onPress={onPress} activeOpacity={0.7}>
       {/* An uploaded type/role icon shows in the bundled icon's footprint; absent or failing to load, the status pin (then the bundled icon) shows. */}
       <TypeIcon iconUrl={iconUrl} size={size} fallback={pinIcon} />
-      <Text style={[styles.title, { color: colorScheme === 'dark' ? '#FFFFFF' : '#000000' }]} numberOfLines={2}>
-        {title}
-      </Text>
+      {hideLabel ? null : (
+        <Text style={[styles.title, { color: colorScheme === 'dark' ? '#FFFFFF' : '#000000' }]} numberOfLines={2}>
+          {title}
+        </Text>
+      )}
     </TouchableOpacity>
   );
 };

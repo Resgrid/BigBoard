@@ -12,6 +12,7 @@ type MapIconKey = keyof typeof MAP_ICONS;
 interface MapPinsProps {
   map: mapboxgl.Map | null;
   pins: MapMakerInfoData[];
+  hideLabels?: boolean;
   onPinPress?: (pin: MapMakerInfoData) => void;
   isMapReady: boolean;
 }
@@ -21,6 +22,7 @@ interface MarkerEntry {
   root: Root;
   /** The pin this marker currently shows; the click handler reads it so it never goes stale. */
   pin: MapMakerInfoData;
+  hideLabels: boolean;
 }
 
 const hasCoordinates = (pin: MapMakerInfoData): boolean =>
@@ -52,7 +54,7 @@ const removeEntry = (entry: MarkerEntry) => {
  * a new position is a `setLngLat` -- so realtime location updates move markers without rebuilding the
  * layer, flickering, leaking React roots, or touching the camera.
  */
-const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady }) => {
+const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady, hideLabels = false }) => {
   const entriesRef = useRef<Map<string, MarkerEntry>>(new Map());
   const onPinPressRef = useRef(onPinPress);
 
@@ -74,8 +76,17 @@ const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady }) 
 
     const entries = entriesRef.current;
     const renderPin = (entry: MarkerEntry) => {
+      entry.hideLabels = hideLabels;
       entry.root.render(
-        <PinMarker imagePath={entry.pin.ImagePath as MapIconKey} iconUrl={entry.pin.IconUrl} pinIconUrl={entry.pin.PinIconUrl} title={entry.pin.Title} size={32} onPress={() => onPinPressRef.current?.(entry.pin)} />
+        <PinMarker
+          imagePath={entry.pin.ImagePath as MapIconKey}
+          iconUrl={entry.pin.IconUrl}
+          pinIconUrl={entry.pin.PinIconUrl}
+          title={entry.pin.Title}
+          hideLabel={hideLabels}
+          size={32}
+          onPress={() => onPinPressRef.current?.(entry.pin)}
+        />
       );
     };
 
@@ -100,13 +111,16 @@ const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady }) 
           .setLngLat([pin.Longitude, pin.Latitude])
           .addTo(map);
 
-        const entry: MarkerEntry = { marker, root, pin };
+        const entry: MarkerEntry = { marker, root, pin, hideLabels };
         renderPin(entry);
         entries.set(id, entry);
         return;
       }
 
-      if (existing.pin === pin) return;
+      if (existing.pin === pin) {
+        if (existing.hideLabels !== hideLabels) renderPin(existing);
+        return;
+      }
 
       const previous = existing.pin;
       existing.pin = pin;
@@ -118,6 +132,7 @@ const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady }) 
       // Everything the marker is drawn from: a new upload is a new IconUrl, and a status/priority change can change only
       // the recoloured pin (PinIconUrl / IconStyle); either must replace the old image.
       if (
+        existing.hideLabels !== hideLabels ||
         previous.ImagePath !== pin.ImagePath ||
         previous.Title !== pin.Title ||
         (previous.IconUrl ?? null) !== (pin.IconUrl ?? null) ||
@@ -134,7 +149,7 @@ const MapPins: React.FC<MapPinsProps> = ({ map, pins, onPinPress, isMapReady }) 
         entries.delete(id);
       }
     });
-  }, [map, pins, isMapReady]);
+  }, [map, pins, isMapReady, hideLabels]);
 
   return null;
 };

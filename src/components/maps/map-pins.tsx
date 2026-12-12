@@ -12,11 +12,13 @@ const MARKER_ANCHOR = { x: 0.5, y: 0.5 };
 
 interface MapPinsProps {
   pins: MapMakerInfoData[];
+  hideLabels?: boolean;
   onPinPress?: (pin: MapMakerInfoData) => void;
 }
 
 interface MapPinProps {
   pin: MapMakerInfoData;
+  hideLabels?: boolean;
   onPinPress?: (pin: MapMakerInfoData) => void;
 }
 
@@ -24,21 +26,21 @@ interface MapPinProps {
 // marker re-renders. The key/id never include coordinates, so the marker moves in place rather than
 // being unmounted and recreated. A refresh hands back new pin objects, so a status change that only
 // changes the pin image (PinIconUrl) or the upload (IconUrl) is always redrawn.
-const MapPin = React.memo(({ pin, onPinPress }: MapPinProps) => {
+const MapPin = React.memo(({ pin, onPinPress, hideLabels }: MapPinProps) => {
   const handlePress = useCallback(() => onPinPress?.(pin), [onPinPress, pin]);
 
   return (
     <Mapbox.MarkerView id={`pin-${pin.Id}`} coordinate={[pin.Longitude, pin.Latitude]} anchor={MARKER_ANCHOR} allowOverlap={true}>
-      <PinMarker imagePath={pin.ImagePath as MapIconKey} iconUrl={pin.IconUrl} pinIconUrl={pin.PinIconUrl} title={pin.Title} size={32} onPress={handlePress} />
+      <PinMarker imagePath={pin.ImagePath as MapIconKey} iconUrl={pin.IconUrl} pinIconUrl={pin.PinIconUrl} title={pin.Title} hideLabel={hideLabels} size={32} onPress={handlePress} />
     </Mapbox.MarkerView>
   );
 });
 
-const MapPins: React.FC<MapPinsProps> = ({ pins, onPinPress }) => {
+const MapPins: React.FC<MapPinsProps> = ({ pins, onPinPress, hideLabels }) => {
   return (
     <>
       {pins.map((pin) => (
-        <MapPin key={`pin-${pin.Id}`} pin={pin} onPinPress={onPinPress} />
+        <MapPin key={`pin-${pin.Id}`} pin={pin} onPinPress={onPinPress} hideLabels={hideLabels} />
       ))}
     </>
   );

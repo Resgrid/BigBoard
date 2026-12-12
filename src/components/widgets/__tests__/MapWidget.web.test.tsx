@@ -4,8 +4,9 @@
 import { render } from '@testing-library/react-native';
 import React from 'react';
 
-import { MapWidget } from '../MapWidget.web';
 import { FALLBACK_MAP_CENTER } from '@/lib/map-center';
+
+import { MapWidget } from '../MapWidget.web';
 
 const DEPARTMENT_CENTER = { MapCenterLatitude: 50.8698, MapCenterLongitude: 3.8102, MapCenterZoomLevel: 14 };
 
@@ -15,6 +16,12 @@ const mockMapConstructor = jest.fn();
 const mockSetStyle = jest.fn();
 const mockRemove = jest.fn();
 let mockColorScheme = 'light';
+
+jest.mock('@/stores/widget-settings/store', () => ({
+  useWidgetSettingsStore: (select: (state: unknown) => unknown) =>
+    select({ map: { zoomLevel: 12, showAllMarkers: true, hideLabels: false, showCalls: true, showLinkedCalls: true, showUnits: true, showStations: true, showPersonnel: true, latitude: 0, longitude: 0 } }),
+}));
+jest.mock('@/stores/mapping/map-store', () => ({ useMapStore: (select: (state: unknown) => unknown) => select({ setMapData: jest.fn() }) }));
 
 jest.mock('mapbox-gl', () => ({
   __esModule: true,

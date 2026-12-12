@@ -1,14 +1,30 @@
 import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 import React from 'react';
-import { Platform } from 'react-native';
+import type { TextProps as NativeTextProps } from 'react-native';
+
+import { toDomProps } from '@/components/ui/utils/dom-props';
 
 import { textStyle } from './styles';
 
-type ITextProps = React.ComponentProps<'span'> & VariantProps<typeof textStyle> & { testID?: string };
+type ITextProps = Omit<React.ComponentProps<'span'>, 'style'> &
+  VariantProps<typeof textStyle> &
+  Pick<NativeTextProps, 'onPress' | 'accessibilityRole' | 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityState' | 'accessibilityValue'> & {
+    style?: React.CSSProperties | NativeTextProps['style'];
+    numberOfLines?: number;
+    ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
+    testID?: string;
+  };
 
 const Text = React.forwardRef<React.ElementRef<'span'>, ITextProps>(
-  ({ className, isTruncated, bold, underline, strikeThrough, size = 'md', sub, italic, highlight, testID, ...props }: { className?: string } & ITextProps, ref) => {
-    const testProps = Platform.OS === 'web' && testID ? { 'data-testid': testID } : testID ? { testID } : {};
+  ({ className, isTruncated, bold, underline, strikeThrough, size = 'md', sub, italic, highlight, numberOfLines, ellipsizeMode: _ellipsizeMode, testID, style, ...props }: { className?: string } & ITextProps, ref) => {
+    const lineClampStyle: React.CSSProperties | undefined = numberOfLines
+      ? {
+          display: '-webkit-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: numberOfLines,
+          overflow: 'hidden',
+        }
+      : undefined;
 
     return (
       <span
@@ -23,8 +39,7 @@ const Text = React.forwardRef<React.ElementRef<'span'>, ITextProps>(
           highlight,
           class: className,
         })}
-        {...testProps}
-        {...props}
+        {...toDomProps({ ...props, testID, style: [lineClampStyle, style] })}
         ref={ref}
       />
     );

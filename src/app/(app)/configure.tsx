@@ -160,11 +160,8 @@ export default function Configure() {
   const isDark = colorScheme === 'dark';
   const { widgets } = useDashboardStore();
   const {
-    personnel,
     map,
     weather,
-    units,
-    calls,
     notes,
     time,
     personnelStatusSummary,
@@ -172,11 +169,8 @@ export default function Configure() {
     unitsSummary,
     callsSummary,
     weatherAlerts: weatherAlertsSettings,
-    updatePersonnelSettings,
     updateMapSettings,
     updateWeatherSettings,
-    updateUnitsSettings,
-    updateCallsSettings,
     updateNotesSettings,
     updateTimeSettings,
     updatePersonnelStatusSummarySettings,
@@ -192,6 +186,12 @@ export default function Configure() {
   const { settings: unitsSettings, updateSettings: updateUnitsColumnSettings } = useUnitsSettingsStore();
   const { settings: callsColumnSettings, updateSettings: updateCallsColumnSettings } = useCallsSettingsStore();
   const { settings: scheduledCallsSettings, updateSettings: updateScheduledCallsColumnSettings } = useScheduledCallsSettingsStore();
+  const personnel = personnelSettings;
+  const units = unitsSettings;
+  const calls = callsColumnSettings;
+  const updatePersonnelSettings = updatePersonnelColumnSettings;
+  const updateUnitsSettings = updateUnitsColumnSettings;
+  const updateCallsSettings = updateCallsColumnSettings;
 
   const personnelColumnOrder: PersonnelColumnKey[] = personnelSettings.columnOrder?.length ? personnelSettings.columnOrder : DEFAULT_PERSONNEL_COLUMN_ORDER;
   const unitsColumnOrder: UnitsColumnKey[] = unitsSettings.columnOrder?.length ? unitsSettings.columnOrder : DEFAULT_UNITS_COLUMN_ORDER;
@@ -242,6 +242,11 @@ export default function Configure() {
 
   const [activeTab, setActiveTab] = useState<TabType>('personnel');
 
+  // Keep partial signed decimals while typing; only save complete, valid coordinates.
+  const [mapCoordinates, setMapCoordinates] = useState({ latitude: String(map.latitude), longitude: String(map.longitude) });
+  const [weatherCoordinates, setWeatherCoordinates] = useState({ latitude: String(weather.latitude), longitude: String(weather.longitude) });
+  const [coordinateError, setCoordinateError] = useState<'map' | 'weather' | null>(null);
+
   // Local state for font size sliders to break the onChange -> store update -> re-render cycle
   const [fontSizes, setFontSizes] = useState({
     personnel: personnel.fontSize,
@@ -263,6 +268,41 @@ export default function Configure() {
   });
 
   const handleSave = () => {
+    const parse = ({ latitude, longitude }: { latitude: string; longitude: string }) => {
+      const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+      const latText = latitude.trim();
+      const lonText = longitude.trim();
+      if ((latText && !decimal.test(latText)) || (lonText && !decimal.test(lonText))) return null;
+      const lat = Number(latText);
+      const lon = Number(lonText);
+      return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180 ? { latitude: lat, longitude: lon } : null;
+    };
+    const mapCenter = parse(mapCoordinates);
+    const weatherLocation = parse(weatherCoordinates);
+    if (!mapCenter || !weatherLocation) {
+      const invalid = !mapCenter ? 'map' : 'weather';
+      setCoordinateError(invalid);
+      setActiveTab(invalid);
+      return;
+    }
+    setCoordinateError(null);
+    updateMapSettings(mapCenter);
+    updateWeatherSettings(weatherLocation);
+    updatePersonnelSettings({ fontSize: fontSizes.personnel });
+    updateUnitsSettings({ fontSize: fontSizes.units });
+    updateCallsSettings({ fontSize: fontSizes.calls, dispatchScrollSpeed: fontSizes.callsDispatchSpeed });
+    updatePersonnelStatusSummarySettings({ fontSize: fontSizes.personnelStatusSummary });
+    updatePersonnelStaffingSummarySettings({ fontSize: fontSizes.personnelStaffingSummary });
+    updateUnitsSummarySettings({ fontSize: fontSizes.unitsSummary });
+    updateCallsSummarySettings({ fontSize: fontSizes.callsSummary, maxPrioritiesToShow: fontSizes.callsSummaryMaxPriorities });
+    updateWeatherAlertsSettings({ fontSize: fontSizes.weatherAlerts, maxAlertsInWidget: fontSizes.weatherAlertsMaxInWidget });
+    updateScheduledCallsColumnSettings({
+      fontSize: fontSizes.scheduledCalls,
+      dispatchScrollSpeed: fontSizes.scheduledCallsDispatchSpeed,
+      colorThresholdRedMinutes: fontSizes.scheduledCallsRedThreshold,
+      colorThresholdYellowMinutes: fontSizes.scheduledCallsYellowThreshold,
+      colorThresholdGreenMinutes: fontSizes.scheduledCallsGreenThreshold,
+    });
     router.back();
   };
 
@@ -447,19 +487,40 @@ export default function Configure() {
               <VStack space="sm">
                 <Text className={isDark ? 'text-gray-300' : 'text-gray-700'}>{t('configure.latitude')}</Text>
                 <Input variant="outline" size="md">
-                  <InputField placeholder={t('configure.latitude')} value={map.latitude.toString()} onChangeText={(text) => updateMapSettings({ latitude: parseFloat(text) || 0 })} keyboardType="numeric" />
+                  <InputField
+                    placeholder={t('configure.latitude')}
+                    value={mapCoordinates.latitude}
+                    onChangeText={(text) => {
+                      setMapCoordinates((previous) => ({ ...previous, latitude: text }));
+                      setCoordinateError(null);
+                    }}
+                    keyboardType="numeric"
+                  />
                 </Input>
               </VStack>
 
               <VStack space="sm">
                 <Text className={isDark ? 'text-gray-300' : 'text-gray-700'}>{t('configure.longitude')}</Text>
                 <Input variant="outline" size="md">
-                  <InputField placeholder={t('configure.longitude')} value={map.longitude.toString()} onChangeText={(text) => updateMapSettings({ longitude: parseFloat(text) || 0 })} keyboardType="numeric" />
+                  <InputField
+                    placeholder={t('configure.longitude')}
+                    value={mapCoordinates.longitude}
+                    onChangeText={(text) => {
+                      setMapCoordinates((previous) => ({ ...previous, longitude: text }));
+                      setCoordinateError(null);
+                    }}
+                    keyboardType="numeric"
+                  />
                 </Input>
               </VStack>
             </VStack>
 
             {/* Widget Dimensions */}
+            {coordinateError === 'map' ? (
+              <Text accessibilityRole="alert" className={isDark ? 'text-red-400' : 'text-red-600'}>
+                {t('calls.coordinates_out_of_range')}
+              </Text>
+            ) : null}
             <WidgetSizeSection widgetType="map" defaultW={2} defaultH={3} isDark={isDark} />
           </VStack>
         );
@@ -490,19 +551,40 @@ export default function Configure() {
               <VStack space="sm">
                 <Text className={isDark ? 'text-gray-300' : 'text-gray-700'}>Latitude</Text>
                 <Input variant="outline" size="md">
-                  <InputField placeholder="Latitude" value={weather.latitude.toString()} onChangeText={(text) => updateWeatherSettings({ latitude: parseFloat(text) || 0 })} keyboardType="numeric" />
+                  <InputField
+                    placeholder="Latitude"
+                    value={weatherCoordinates.latitude}
+                    onChangeText={(text) => {
+                      setWeatherCoordinates((previous) => ({ ...previous, latitude: text }));
+                      setCoordinateError(null);
+                    }}
+                    keyboardType="numeric"
+                  />
                 </Input>
               </VStack>
 
               <VStack space="sm">
                 <Text className={isDark ? 'text-gray-300' : 'text-gray-700'}>Longitude</Text>
                 <Input variant="outline" size="md">
-                  <InputField placeholder="Longitude" value={weather.longitude.toString()} onChangeText={(text) => updateWeatherSettings({ longitude: parseFloat(text) || 0 })} keyboardType="numeric" />
+                  <InputField
+                    placeholder="Longitude"
+                    value={weatherCoordinates.longitude}
+                    onChangeText={(text) => {
+                      setWeatherCoordinates((previous) => ({ ...previous, longitude: text }));
+                      setCoordinateError(null);
+                    }}
+                    keyboardType="numeric"
+                  />
                 </Input>
               </VStack>
             </VStack>
 
             {/* Widget Dimensions */}
+            {coordinateError === 'weather' ? (
+              <Text accessibilityRole="alert" className={isDark ? 'text-red-400' : 'text-red-600'}>
+                {t('calls.coordinates_out_of_range')}
+              </Text>
+            ) : null}
             <WidgetSizeSection widgetType="weather" defaultW={2} defaultH={2} isDark={isDark} />
           </VStack>
         );

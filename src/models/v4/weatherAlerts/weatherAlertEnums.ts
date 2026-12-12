@@ -18,35 +18,32 @@ export enum WeatherAlertCategory {
 }
 
 export enum WeatherAlertUrgency {
-  Unknown = 0,
-  Immediate = 1,
-  Expected = 2,
-  Future = 3,
-  Past = 4,
+  Immediate = 0,
+  Expected = 1,
+  Future = 2,
+  Past = 3,
+  Unknown = 4,
 }
 
 export enum WeatherAlertCertainty {
-  Unknown = 0,
-  Observed = 1,
-  Likely = 2,
-  Possible = 3,
-  Unlikely = 4,
+  Observed = 0,
+  Likely = 1,
+  Possible = 2,
+  Unlikely = 3,
+  Unknown = 4,
 }
 
 export enum WeatherAlertStatus {
-  Unknown = 0,
-  Actual = 1,
-  Exercise = 2,
-  System = 3,
-  Test = 4,
-  Draft = 5,
+  Active = 0,
+  Updated = 1,
+  Expired = 2,
+  Cancelled = 3,
 }
 
 export enum WeatherAlertSourceType {
-  Unknown = 0,
-  NWS = 1,
-  EnvironmentCanada = 2,
-  MeteoAlarm = 3,
+  NWS = 0,
+  EnvironmentCanada = 1,
+  MeteoAlarm = 2,
 }
 
 export const SEVERITY_COLORS: Record<WeatherAlertSeverity, string> = {

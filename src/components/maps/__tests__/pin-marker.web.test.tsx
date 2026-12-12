@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { act, render } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import PinMarker from '../pin-marker.web';
@@ -108,4 +108,13 @@ describe('PinMarker (web) status pins', () => {
 
     expect(images(view)[0].props.src).toBe(onSceneUrl);
   });
+});
+
+it('hides the visible label without removing the marker or its accessible name', () => {
+  const view = render(<PinMarker imagePath="ambulance" title="Medic 1" />);
+  expect(screen.getByText('Medic 1')).toBeTruthy();
+  view.rerender(<PinMarker imagePath="ambulance" title="Medic 1" hideLabel />);
+  expect(screen.queryByText('Medic 1')).toBeNull();
+  expect(images(view)[0].props.alt).toBe('Medic 1');
+  view.unmount();
 });

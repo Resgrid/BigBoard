@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 
 import { Text } from '@/components/ui/text';
 import { VStack } from '@/components/ui/vstack';
+import { useWidgetSettingsStore } from '@/stores/widget-settings/store';
 
 import { WidgetContainer } from './WidgetContainer';
 
@@ -18,6 +19,7 @@ interface TimeWidgetProps {
 export const TimeWidget: React.FC<TimeWidgetProps> = ({ onRemove, isEditMode, width = 1, height = 1, containerWidth, containerHeight }) => {
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
+  const settings = useWidgetSettingsStore((state) => state.time);
   const [time, setTime] = useState(new Date());
 
   useEffect(() => {
@@ -32,7 +34,8 @@ export const TimeWidget: React.FC<TimeWidgetProps> = ({ onRemove, isEditMode, wi
     return date.toLocaleTimeString('en-US', {
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
+      second: settings.showSeconds ? '2-digit' : undefined,
+      hour12: !settings.format24Hour,
     });
   };
 

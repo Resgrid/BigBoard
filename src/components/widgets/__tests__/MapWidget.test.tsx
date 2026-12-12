@@ -13,6 +13,11 @@ const mockMapViewStyleURL = jest.fn();
 let mockCoreConfig: Record<string, unknown> | null = null;
 let mockColorScheme = 'light';
 
+jest.mock('@/stores/widget-settings/store', () => ({
+  useWidgetSettingsStore: (select: (state: unknown) => unknown) =>
+    select({ map: { zoomLevel: 12, showAllMarkers: true, hideLabels: false, showCalls: true, showLinkedCalls: true, showUnits: true, showStations: true, showPersonnel: true, latitude: 0, longitude: 0 } }),
+}));
+
 jest.mock('@rnmapbox/maps', () => {
   const ReactActual = jest.requireActual('react');
   const MapView = ({ children, onDidFinishLoadingMap, styleURL }: { children: React.ReactNode; onDidFinishLoadingMap?: () => void; styleURL?: string }) => {
@@ -64,7 +69,7 @@ jest.mock('@/api/mapping/mapping', () => ({
 }));
 
 jest.mock('@/stores/app/core-store', () => ({
-  useCoreStore: (selector: (state: unknown) => unknown) => selector({ isInitialized: true, config: mockCoreConfig }),
+  useCoreStore: Object.assign((selector: (state: unknown) => unknown) => selector({ isInitialized: true, config: mockCoreConfig }), { getState: () => ({ config: mockCoreConfig }) }),
 }));
 
 jest.mock('@/stores/auth/store', () => ({

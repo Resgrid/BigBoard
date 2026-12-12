@@ -2,6 +2,7 @@ import { BellOffIcon, CheckCircleIcon } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ScrollView, useWindowDimensions } from 'react-native';
 
 import { CustomBottomSheet } from '@/components/ui/bottom-sheet';
 import { Box } from '@/components/ui/box';
@@ -51,6 +52,7 @@ const formatTime = (value: string | null): string => {
  */
 export const UnitAlertAcknowledgeSheet: React.FC<UnitAlertAcknowledgeSheetProps> = ({ isOpen, onClose, unit, alert, acknowledgement, acknowledgementState, noteRequirement }) => {
   const { t } = useTranslation();
+  const { height: viewportHeight } = useWindowDimensions();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const showToast = useToastStore((state) => state.showToast);
@@ -161,83 +163,85 @@ export const UnitAlertAcknowledgeSheet: React.FC<UnitAlertAcknowledgeSheetProps>
     acknowledgementState === 'muted' ? (acknowledgement?.MutedUntilUtc ? t('unitAlerts.mutedUntil', { time: formatTime(acknowledgement.MutedUntilUtc) }) : t('unitAlerts.mutedUntilStatusChange')) : null;
 
   return (
-    <CustomBottomSheet isOpen={isOpen} onClose={onClose} isLoading={isSubmitting} testID="unit-alert-acknowledge-sheet">
-      <VStack className="w-full flex-1 p-4" space="md">
-        <Text className="text-center text-lg font-semibold">{t('unitAlerts.sheetTitle')}</Text>
+    <CustomBottomSheet isOpen={isOpen} onClose={onClose} isLoading={isSubmitting} testID="unit-alert-acknowledge-sheet" snapPoints={[90]} minHeight="min-h-0">
+      <ScrollView style={{ width: '100%', maxHeight: viewportHeight * 0.75 }}>
+        <VStack className="w-full p-4" space="md">
+          <Text className="text-center text-lg font-semibold">{t('unitAlerts.sheetTitle')}</Text>
 
-        <VStack space="xs">
-          <Text className={`text-base font-semibold ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>{unit.Name}</Text>
-          <Text className="text-sm font-semibold" style={{ color: levelColor }}>
-            {t('unitAlerts.inStatusFor', { status: unit.CurrentStatus || t('common.unknown'), elapsed: formatElapsed(alert.secondsInStatus) })}
-          </Text>
-        </VStack>
-
-        {isCovered ? (
-          <Box className={`rounded p-3 ${isDark ? 'bg-gray-800' : 'bg-gray-100'}`} testID="unit-alert-current-acknowledgement">
-            <HStack space="sm" className="items-center">
-              {acknowledgementState === 'muted' ? <BellOffIcon size={16} color={levelColor} /> : <CheckCircleIcon size={16} color={levelColor} />}
-              <Text className={`text-sm font-semibold ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>{seenBy}</Text>
-            </HStack>
-            {muteDescription ? <Text className={`mt-1 text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{muteDescription}</Text> : null}
-            {acknowledgement?.Note ? <Text className={`mt-1 text-sm ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>{acknowledgement.Note}</Text> : null}
-            <Button variant="outline" action="negative" size="xs" className="mt-2 self-start" onPress={handleClear} disabled={isSubmitting} testID="unit-alert-clear-button">
-              <ButtonText>{t('unitAlerts.clear')}</ButtonText>
-            </Button>
-          </Box>
-        ) : null}
-
-        <FormControl>
-          <FormControlLabel>
-            <FormControlLabelText>{noteRequired ? t('unitAlerts.noteRequired') : t('unitAlerts.note')}</FormControlLabelText>
-          </FormControlLabel>
-          <Textarea>
-            <TextareaInput
-              placeholder={t('unitAlerts.notePlaceholder')}
-              value={note}
-              onChangeText={setNote}
-              maxLength={MAX_ACKNOWLEDGEMENT_NOTE_LENGTH}
-              numberOfLines={3}
-              testID="unit-alert-note-input"
-              accessibilityLabel={noteRequired ? t('unitAlerts.noteRequired') : t('unitAlerts.note')}
-            />
-          </Textarea>
-          {noteMissing ? (
-            <Text className={`mt-1 text-xs ${isDark ? 'text-amber-400' : 'text-amber-700'}`} testID="unit-alert-note-required-hint">
-              {t('unitAlerts.noteRequiredHint')}
+          <VStack space="xs">
+            <Text className={`text-base font-semibold ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>{unit.Name}</Text>
+            <Text className="text-sm font-semibold" style={{ color: levelColor }}>
+              {t('unitAlerts.inStatusFor', { status: unit.CurrentStatus || t('common.unknown'), elapsed: formatElapsed(alert.secondsInStatus) })}
             </Text>
-          ) : null}
-        </FormControl>
+          </VStack>
 
-        <VStack space="xs">
-          <Text className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>{t('unitAlerts.muteFor')}</Text>
-          <HStack space="sm" className="flex-wrap">
-            {MUTE_OPTIONS.map((minutes) => (
-              <Button
-                key={minutes}
-                size="xs"
-                variant={muteMinutes === minutes ? 'solid' : 'outline'}
-                onPress={() => setMuteMinutes(minutes)}
-                testID={`unit-alert-mute-option-${minutes}`}
-                accessibilityState={{ selected: muteMinutes === minutes }}
-              >
-                <ButtonText>{minutes === 0 ? t('unitAlerts.muteUntilStatusChange') : t('unitAlerts.muteMinutes', { count: minutes })}</ButtonText>
+          {isCovered ? (
+            <Box className={`rounded p-3 ${isDark ? 'bg-gray-800' : 'bg-gray-100'}`} testID="unit-alert-current-acknowledgement">
+              <HStack space="sm" className="items-center">
+                {acknowledgementState === 'muted' ? <BellOffIcon size={16} color={levelColor} /> : <CheckCircleIcon size={16} color={levelColor} />}
+                <Text className={`text-sm font-semibold ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>{seenBy}</Text>
+              </HStack>
+              {muteDescription ? <Text className={`mt-1 text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{muteDescription}</Text> : null}
+              {acknowledgement?.Note ? <Text className={`mt-1 text-sm ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>{acknowledgement.Note}</Text> : null}
+              <Button variant="outline" action="negative" size="xs" className="mt-2 self-start" onPress={handleClear} disabled={isSubmitting} testID="unit-alert-clear-button">
+                <ButtonText>{t('unitAlerts.clear')}</ButtonText>
               </Button>
-            ))}
+            </Box>
+          ) : null}
+
+          <FormControl>
+            <FormControlLabel>
+              <FormControlLabelText>{noteRequired ? t('unitAlerts.noteRequired') : t('unitAlerts.note')}</FormControlLabelText>
+            </FormControlLabel>
+            <Textarea>
+              <TextareaInput
+                placeholder={t('unitAlerts.notePlaceholder')}
+                value={note}
+                onChangeText={setNote}
+                maxLength={MAX_ACKNOWLEDGEMENT_NOTE_LENGTH}
+                numberOfLines={3}
+                testID="unit-alert-note-input"
+                accessibilityLabel={noteRequired ? t('unitAlerts.noteRequired') : t('unitAlerts.note')}
+              />
+            </Textarea>
+            {noteMissing ? (
+              <Text className={`mt-1 text-xs ${isDark ? 'text-amber-400' : 'text-amber-700'}`} testID="unit-alert-note-required-hint">
+                {t('unitAlerts.noteRequiredHint')}
+              </Text>
+            ) : null}
+          </FormControl>
+
+          <VStack space="xs">
+            <Text className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>{t('unitAlerts.muteFor')}</Text>
+            <HStack space="sm" className="flex-wrap">
+              {MUTE_OPTIONS.map((minutes) => (
+                <Button
+                  key={minutes}
+                  size="xs"
+                  variant={muteMinutes === minutes ? 'solid' : 'outline'}
+                  onPress={() => setMuteMinutes(minutes)}
+                  testID={`unit-alert-mute-option-${minutes}`}
+                  accessibilityState={{ selected: muteMinutes === minutes }}
+                >
+                  <ButtonText>{minutes === 0 ? t('unitAlerts.muteUntilStatusChange') : t('unitAlerts.muteMinutes', { count: minutes })}</ButtonText>
+                </Button>
+              ))}
+            </HStack>
+          </VStack>
+
+          <HStack space="md" className="pt-4">
+            <Button variant="outline" className="flex-1" onPress={onClose} disabled={isSubmitting}>
+              <ButtonText>{t('common.cancel')}</ButtonText>
+            </Button>
+            <Button variant="outline" className="flex-1" onPress={handleMute} disabled={isSubmitting || noteMissing} testID="unit-alert-mute-button">
+              <ButtonText>{t('unitAlerts.mute')}</ButtonText>
+            </Button>
+            <Button className="flex-1" onPress={handleAcknowledge} disabled={isSubmitting || noteMissing} testID="unit-alert-acknowledge-button">
+              <ButtonText>{t('unitAlerts.acknowledge')}</ButtonText>
+            </Button>
           </HStack>
         </VStack>
-
-        <HStack space="md" className="pt-4">
-          <Button variant="outline" className="flex-1" onPress={onClose} disabled={isSubmitting}>
-            <ButtonText>{t('common.cancel')}</ButtonText>
-          </Button>
-          <Button variant="outline" className="flex-1" onPress={handleMute} disabled={isSubmitting || noteMissing} testID="unit-alert-mute-button">
-            <ButtonText>{t('unitAlerts.mute')}</ButtonText>
-          </Button>
-          <Button className="flex-1" onPress={handleAcknowledge} disabled={isSubmitting || noteMissing} testID="unit-alert-acknowledge-button">
-            <ButtonText>{t('unitAlerts.acknowledge')}</ButtonText>
-          </Button>
-        </HStack>
-      </VStack>
+      </ScrollView>
     </CustomBottomSheet>
   );
 };

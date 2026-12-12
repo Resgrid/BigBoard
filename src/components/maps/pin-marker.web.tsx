@@ -11,11 +11,12 @@ interface PinMarkerProps {
   /** The built-in pin recoloured to the call's priority or the unit's/person's status; wins over `imagePath`, not over `iconUrl`. */
   pinIconUrl?: string | null;
   title: string;
+  hideLabel?: boolean;
   size?: number;
   onPress?: () => void;
 }
 
-const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl: uploadedIcon, pinIconUrl: statusPinIcon, title, size = 32, onPress }) => {
+const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl: uploadedIcon, pinIconUrl: statusPinIcon, title, hideLabel = false, size = 32, onPress }) => {
   const { colorScheme } = useColorScheme();
   // The upload that failed to load, so the status pin (or the bundled icon) shows instead; a new upload (a new URL) is tried afresh.
   const [failedUploadUrl, setFailedUploadUrl] = useState<string | null>(null);
@@ -102,24 +103,26 @@ const PinMarker: React.FC<PinMarkerProps> = ({ imagePath, iconUrl: uploadedIcon,
           }}
         />
       )}
-      <div
-        style={{
-          marginTop: 2,
-          fontSize: 10,
-          fontWeight: 600,
-          textAlign: 'center',
-          color: colorScheme === 'dark' ? '#FFFFFF' : '#000000',
-          maxWidth: 100,
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          textShadow: colorScheme === 'dark' ? '0 0 3px rgba(0,0,0,0.8), 0 0 5px rgba(0,0,0,0.6)' : '0 0 3px rgba(255,255,255,0.8), 0 0 5px rgba(255,255,255,0.6)',
-        }}
-      >
-        {title}
-      </div>
+      {hideLabel ? null : (
+        <div
+          style={{
+            marginTop: 2,
+            fontSize: 10,
+            fontWeight: 600,
+            textAlign: 'center',
+            color: colorScheme === 'dark' ? '#FFFFFF' : '#000000',
+            maxWidth: 100,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            textShadow: colorScheme === 'dark' ? '0 0 3px rgba(0,0,0,0.8), 0 0 5px rgba(0,0,0,0.6)' : '0 0 3px rgba(255,255,255,0.8), 0 0 5px rgba(255,255,255,0.6)',
+          }}
+        >
+          {title}
+        </div>
+      )}
     </div>
   );
 };

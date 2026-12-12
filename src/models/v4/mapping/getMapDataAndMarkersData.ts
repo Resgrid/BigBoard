@@ -15,6 +15,8 @@ export class MapMakerInfoData {
   public InfoWindowContent: string = '';
   public Color: string = '';
   public Type: number = 0;
+  /** True when this call links to another call; absent on older servers. */
+  public IsLinkedCall?: boolean = false;
   /**
    * The department's uploaded icon for the pin (absolute URL): the unit type for unit pins (Type 1), the call type for
    * call pins (Type 0), the POI type for POI pins (Type 4), and for personnel pins (Type 3) the icon of the first role the

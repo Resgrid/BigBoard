@@ -1,5 +1,5 @@
 import mapboxgl from 'mapbox-gl';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getMapDataAndMarkers, getMapLayers } from '@/api/mapping/mapping';
 import { Box } from '@/components/ui/box';
@@ -10,9 +10,12 @@ import { logger } from '@/lib/logging';
 import { getDepartmentMapCenter } from '@/lib/map-center';
 import { useDepartmentMapStyle } from '@/lib/map-style';
 import { getMapboxAccessToken, onMapboxAccessTokenChange } from '@/lib/mapbox-token';
+import { pinBounds, validCoordinates, visibleMapPins, widgetZoom } from '@/lib/widget-map-settings';
 import { type MapMakerInfoData } from '@/models/v4/mapping/getMapDataAndMarkersData';
 import { useCoreStore } from '@/stores/app/core-store';
 import useAuthStore from '@/stores/auth/store';
+import { useMapStore } from '@/stores/mapping/map-store';
+import { useWidgetSettingsStore } from '@/stores/widget-settings/store';
 
 import MapPins from '../maps/map-pins.web';
 import { WidgetContainer } from './WidgetContainer';
@@ -32,7 +35,10 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
   const [hasLoadedInitialData, setHasLoadedInitialData] = useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
-  const hasCenteredRef = useRef(false);
+  const appliedCamera = useRef<string | null>(null);
+  const settings = useWidgetSettingsStore((state) => state.map);
+  const visiblePins = useMemo(() => visibleMapPins(mapPins, settings), [mapPins, settings]);
+  const cameraKey = JSON.stringify(settings);
 
   // The department's day/night base map. It changes when config lands as well as when the theme
   // flips, so construction reads it through a ref and a separate effect restyles the live map
@@ -65,6 +71,8 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
 
   // Use SignalR updates to refresh map pins
   useMapSignalRUpdates(handleMarkersUpdate);
+
+  const setMapData = useMapStore((state) => state.setMapData);
 
   // Initialize map
   useEffect(() => {
@@ -108,7 +116,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
       // Reset loaded flag when map is cleaned up
       setHasLoadedInitialData(false);
       // A rebuilt map starts on the fallback centre again, so let it re-centre once
-      hasCenteredRef.current = false;
+      appliedCamera.current = null;
     };
   }, [isInitialized]);
 
@@ -144,6 +152,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
             context: { markerCount: mapDataResult.Data.MapMakerInfos.length },
           });
           setMapPins(applySnapshot(mapDataResult.Data.MapMakerInfos, fetchStartedAt));
+          setMapData(mapDataResult.Data);
           setHasLoadedInitialData(true);
         }
 
@@ -163,23 +172,25 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
     };
 
     loadInitialData();
-  }, [isMapReady, isAuthenticated, isInitialized, hasLoadedInitialData, applySnapshot]);
+  }, [isMapReady, isAuthenticated, isInitialized, hasLoadedInitialData, applySnapshot, setMapData]);
 
-  // Center on the first pin once. Every SignalR-driven refresh hands back a fresh array even when
-  // the pins are unchanged, so re-running this per update meant a 1000ms WebGL fly animation on
-  // every department event -- and a board that never stopped moving.
+  // Apply saved framing once per configuration change, preserving later operator pans and live updates.
   useEffect(() => {
-    if (hasCenteredRef.current) return;
-    if (!map.current || !isMapReady || mapPins.length === 0) return;
-
-    hasCenteredRef.current = true;
-    const firstPin = mapPins[0];
-    map.current.flyTo({
-      center: [firstPin.Longitude, firstPin.Latitude],
-      zoom: 12,
-      duration: 1000,
-    });
-  }, [mapPins, isMapReady]);
+    if (!isMapReady || appliedCamera.current === cameraKey) return;
+    if (!map.current) return;
+    if (settings.showAllMarkers && visiblePins.length === 0) return;
+    const department = getDepartmentMapCenter();
+    const center: [number, number] = validCoordinates(settings.latitude, settings.longitude) ? [settings.longitude, settings.latitude] : [department.longitude, department.latitude];
+    const zoom = widgetZoom(settings.zoomLevel);
+    if (settings.showAllMarkers && visiblePins.length > 1) {
+      const [sw, ne] = pinBounds(visiblePins);
+      map.current.fitBounds([sw, ne], { padding: 40, maxZoom: zoom, duration: 0 });
+    } else {
+      const position: [number, number] = settings.showAllMarkers && visiblePins.length === 1 ? [visiblePins[0].Longitude, visiblePins[0].Latitude] : center;
+      map.current.jumpTo({ center: position, zoom });
+    }
+    appliedCamera.current = cameraKey;
+  }, [isMapReady, cameraKey, settings, visiblePins]);
 
   return (
     <WidgetContainer title="Map" onRemove={onRemove} isEditMode={isEditMode} testID="map-widget" width={containerWidth} height={containerHeight}>
@@ -190,7 +201,7 @@ export const MapWidget: React.FC<MapWidgetProps> = ({ onRemove, isEditMode, widt
           </Box>
         )}
         <div ref={mapContainer} style={{ width: '100%', height: '100%' }} />
-        <MapPins map={map.current} pins={mapPins} isMapReady={isMapReady} />
+        <MapPins map={map.current} pins={visiblePins} hideLabels={settings.hideLabels} isMapReady={isMapReady} />
       </Box>
     </WidgetContainer>
   );

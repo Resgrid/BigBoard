@@ -20,6 +20,7 @@ import { Drawer, DrawerBackdrop, DrawerBody, DrawerContent, DrawerFooter } from 
 import { Pressable } from '@/components/ui/pressable';
 import { Text } from '@/components/ui/text';
 import { DrawerProvider, useDrawer } from '@/contexts/DrawerContext';
+import { useCommittedInitialization } from '@/hooks/use-app-initialization';
 import { useAppLifecycle } from '@/hooks/use-app-lifecycle';
 import { useSignalRLifecycle } from '@/hooks/use-signalr-lifecycle';
 import { useAuthStore } from '@/lib/auth';
@@ -71,8 +72,14 @@ export default function TabLayout() {
 
   // Refs to track initialization state
   const isInitializing = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const hasHiddenSplash = useRef(false);
-  const lastSignedInStatus = useRef<string | null>(null);
   const parentRef = useRef(null);
 
   // Initialize push notifications
@@ -151,7 +158,7 @@ export default function TabLayout() {
         });
 
         // Stop mutating stores if the timeout already won the race
-        if (initTimedOut) return;
+        if (initTimedOut || !mounted.current) return;
 
         // Connect to SignalR after core initialization is complete
         try {
@@ -194,7 +201,7 @@ export default function TabLayout() {
         }
 
         // Avoid marking initialized if the timeout already won the race
-        if (initTimedOut) return;
+        if (initTimedOut || !mounted.current) return;
 
         setHasInitialized(true);
 
@@ -211,8 +218,10 @@ export default function TabLayout() {
         context: { error, platform: Platform.OS },
       });
       // Reset initialization state on error so it can be retried
-      setHasInitialized(false);
-      setInitError(error instanceof Error ? error.message : String(error));
+      if (mounted.current) {
+        setHasInitialized(false);
+        setInitError(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       clearTimeout(initTimeoutId);
       isInitializing.current = false;
@@ -252,74 +261,8 @@ export default function TabLayout() {
     hasInitialized,
   });
 
-  // WEB PLATFORM WORKAROUND: Call initialization directly during render
-  // useEffect doesn't reliably fire on web platform due to React Native Web issues
-  if (Platform.OS === 'web') {
-    // CRITICAL: Also check coreIsInitializing from the store to prevent re-initialization during state updates
-    const shouldInitialize = status === 'signedIn' && !hasInitialized && !isInitializing.current && !coreIsInitializing;
-
-    if (shouldInitialize) {
-      logger.info({
-        message: 'WEB: Triggering initialization during render phase',
-        context: {
-          status,
-          hasInitialized,
-          isInitializing: isInitializing.current,
-          coreIsInitializing,
-        },
-      });
-      // Trigger initialization in next tick to avoid setState during render
-      Promise.resolve().then(() => {
-        initializeApp();
-      });
-    }
-  }
-
-  // Handle app initialization (for native platforms)
-  useEffect(() => {
-    // Skip on web - handled above in render phase
-    if (Platform.OS === 'web') {
-      logger.info({
-        message: 'Skipping useEffect initialization on web (handled in render)',
-      });
-      return;
-    }
-
-    const shouldInitialize = status === 'signedIn' && !hasInitialized && !isInitializing.current;
-
-    logger.info({
-      message: 'App initialization effect triggered',
-      context: {
-        status,
-        hasInitialized,
-        isInitializing: isInitializing.current,
-        shouldInitialize,
-        lastStatus: lastSignedInStatus.current,
-      },
-    });
-
-    if (shouldInitialize) {
-      logger.info({
-        message: 'Triggering app initialization',
-        context: {
-          statusChanged: lastSignedInStatus.current !== status,
-          lastStatus: lastSignedInStatus.current,
-          currentStatus: status,
-        },
-      });
-      initializeApp();
-    }
-
-    // Stop location tracking when user signs out
-    if (status === 'signedOut' && lastSignedInStatus.current === 'signedIn') {
-      logger.info({
-        message: 'User signed out, stopping location tracking',
-      });
-    }
-
-    // Update last known status
-    lastSignedInStatus.current = status;
-  }, [status, hasInitialized, initializeApp]);
+  // Start only after React commits this layout on every platform. Abandoned web renders must not initialize stores or set state.
+  useCommittedInitialization(status === 'signedIn' && _hasHydrated, hasInitialized, isInitializing, initializeApp);
 
   // Handle app resuming from background - separate from initialization
   useEffect(() => {
